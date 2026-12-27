@@ -215,6 +215,21 @@ export LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64
 - **コントローラー** (`controller.py`): `127.0.0.1:27062` で SteamVR が配っている入力を読むだけで、ほかの操作は奪いません。
 - **SSH で試すとき**: 音声を出せないユーザーでは mpv が止まるので、`DISC_MPV_ARGS=--ao=null` を付けます。接続先は `DISC_SERVER` でも指定できます。
 
+## 注意
+
+- 個人が作った非公式のアプリです。Valve、VideoLAN、mpv の各プロジェクトとは関係ありません。
+- コピー保護を解除する機能は含みません。ディスクの読み取りは、インストール済みの VLC に任せています。
+- 保護されたディスクの再生や複製の扱いは、国によって違います。お住まいの国の法律に従って使ってください。
+
+## ライセンス
+
+このアプリは [MIT License](LICENSE) です。同梱・参考にしたものは、それぞれのライセンスに従います。
+
+## 参考にしたもの
+
+- [Frametop](https://github.com/Frametop/frametop) — MIT License, Copyright (c) 2026 DeeJanuz。
+  `frame/controller.py` の SteamVR との通信方法は、Frametop の `input/vrws.py` などを参考にしました。
+
 ## 同梱しているもの
 
 - [hls.js](https://github.com/video-dev/hls.js) 1.7.5 (`public/hls.min.js`) — Apache License 2.0。全文は `public/hls.js-LICENSE.txt`

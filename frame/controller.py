@@ -3,6 +3,8 @@
 入力は SteamVR (vrserver) が 127.0.0.1:27062 で配っている状態を読むだけで、他の操作は奪わない。
 電源オフは SteamVR の電源メニューと同じ VRHTML.TurnOffVRController() を、ダッシュボードのデバッグ口
 (127.0.0.1:8089、有効にする方法は README) から呼ぶ。どちらも非公式なので、使えなければ何もしない。
+通信方法は Frametop (MIT License, Copyright (c) 2026 DeeJanuz) の input/vrws.py などを参考にした。
+https://github.com/Frametop/frametop
 """
 import base64
 import json
