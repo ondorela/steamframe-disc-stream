@@ -54,6 +54,6 @@
 <g text-anchor="middle">
 <circle cx="132" cy="540" r="19" fill="#5a9bff"/><text x="132" y="548" font-size="22" font-weight="700" fill="#fff">1</text><text x="244" y="538" font-size="24" font-weight="700" fill="#fff">Insert a disc</text><text x="244" y="567" font-size="18" fill="#a9b9d8">in your Windows PC</text>
 <circle cx="418" cy="540" r="19" fill="#5a9bff"/><text x="418" y="548" font-size="22" font-weight="700" fill="#fff">2</text><text x="580" y="538" font-size="24" font-weight="700" fill="#fff">Stream over your LAN</text><text x="580" y="567" font-size="18" fill="#a9b9d8">The PC converts it for you</text>
-<circle cx="878" cy="540" r="19" fill="#5a9bff"/><text x="878" y="548" font-size="22" font-weight="700" fill="#fff">3</text><text x="1020" y="538" font-size="24" font-weight="700" fill="#fff">Watch in your Frame</text><text x="1020" y="567" font-size="18" fill="#a9b9d8">Control everything from the Frame</text>
+<circle cx="846" cy="540" r="19" fill="#5a9bff"/><text x="846" y="548" font-size="22" font-weight="700" fill="#fff">3</text><text x="1020" y="538" font-size="24" font-weight="700" fill="#fff">Watch in your Frame</text><text x="1020" y="567" font-size="18" fill="#a9b9d8">No need to touch the PC</text>
 </g>
 </svg>
