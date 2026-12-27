@@ -9,8 +9,6 @@ import sys
 import textwrap
 import threading
 import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -25,20 +23,13 @@ from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402,F401
 from controller import Controllers  # noqa: E402
 from hud import Hud  # noqa: E402
 import i18n  # noqa: E402
+import pcs  # noqa: E402
 from i18n import t  # noqa: E402
+from pcs import ServerError  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
 
-def servers():
-    """PC の IP アドレス。環境変数 DISC_SERVER (カンマ区切り) か servers.txt (1 行に 1 つ) から読む"""
-    text = os.environ.get("DISC_SERVER", "").replace(",", "\n")
-    if not text and (HERE / "servers.txt").exists():
-        text = (HERE / "servers.txt").read_text("utf-8-sig")
-    return [s.strip() for s in text.splitlines() if s.strip() and not s.strip().startswith("#")]
-
-
-SERVERS = servers()
 STATE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "disc-theater/state.json"
 QUALITY = [("low", "低 2Mbps"), ("mid", "標準 5Mbps"), ("high", "高 10Mbps"), ("max", "最高 20Mbps")]
 ROOMS = [("off", "切"), ("dim", "まわりを暗く"), ("dark", "真っ暗"), ("aurora", "オーロラの空"), ("night", "夜の山")]
@@ -72,56 +63,6 @@ def clock(sec):
 def lang(track):
     code = track.get("lang") or ""
     return t(LANG.get(code, code or "言語不明"))
-
-
-class ServerError(Exception):
-    def __str__(self):
-        return t(super().__str__())
-
-
-class Api:
-    """PC 側サーバーとの通信。ワーカースレッドから呼ぶ。"""
-    base = None
-
-    def connect(self):
-        if not SERVERS:
-            raise ServerError("servers.txt に PC の IP アドレスを書いてください。")
-        refused = None
-        for s in SERVERS:
-            base = "http://" + (s if ":" in s else s + ":8787")
-            try:
-                self._request(base, "/api/status", None, 3)
-                self.base = base
-                return
-            except ServerError as e:
-                refused = e  # 届いたが拒否された。理由を画面に出す
-            except OSError:
-                pass
-        raise refused or ServerError("PC に接続できません。PC の電源とログオンを確認してください。")
-
-    def call(self, path, body=None):
-        if not self.base:
-            self.connect()
-        try:
-            return self._request(self.base, path, body, 60)
-        except OSError as e:
-            self.base = None
-            raise ServerError(f"PC との通信が切れました ({e})") from e
-
-    @staticmethod
-    def _request(base, path, body, timeout):
-        data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(base + path, data, {"Content-Type": "application/json"} if data else {})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            text = e.read().decode("utf-8", "replace")
-            try:
-                text = json.loads(text)["error"]
-            except (ValueError, KeyError, TypeError):
-                pass
-            raise ServerError(text or f"サーバーエラー ({e.code})") from e
 
 
 class Mpv:
@@ -296,7 +237,6 @@ class App(Gtk.Window):
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.api = Api()
         self.io = ThreadPoolExecutor(1)       # 一覧・取り出し
         self.control = ThreadPoolExecutor(1)  # 再生の開始・停止 (順番を守る)
         self.serial = self.retries = 0
@@ -505,20 +445,19 @@ class App(Gtk.Window):
             self.message.set_text(t("ディスクを読み込んでいます…"))
 
         def work():
-            try:
-                discs, error = self.api.call("/api/discs" + ("" if quiet else "?force")), None
-            except ServerError as e:
-                discs, error = [], str(e)
-            GLib.idle_add(done, discs, error)
+            GLib.idle_add(done, *pcs.discs(not quiet, None if quiet else lambda found: GLib.idle_add(show, found)))
 
-        def done(discs, error):
+        def show(discs):
+            if not self.cur and discs != self.shown:
+                self.shown = discs
+                self.show_discs(discs)
+
+        def done(discs, note):
             self.loading_discs = False
             if self.cur:
                 return
-            self.message.set_text(error or ("" if discs else t("光学ドライブが見つかりません。")))
-            if discs != self.shown:
-                self.shown = discs
-                self.show_discs(discs)
+            self.message.set_text(note)
+            show(discs)
         self.io.submit(work)
 
     def show_discs(self, discs):
@@ -531,7 +470,7 @@ class App(Gtk.Window):
             kind = {"dvd": "DVD", "bluray": "Blu-ray", "none": t("ディスクなし"), "other": t("動画ディスクではありません")}.get(
                 d["type"], t("読み取りエラー: ") + d.get("error", ""))
             card.pack_start(self.label(d["label"] or t("{0}: ドライブ", d["drive"]), "name"), False, False, 0)
-            card.pack_start(self.label(f"{d['drive']}: ・ {kind}", "dim"), False, False, 0)
+            card.pack_start(self.label((f"{d['pc']} ・ " if d["pc"] else "") + f"{d['drive']}: ・ {kind}", "dim"), False, False, 0)
             shorts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             if d["type"] == "bluray":
                 b = self.button(t("本編を再生"), lambda d=d: self.open(d, 0), "main")
@@ -552,7 +491,7 @@ class App(Gtk.Window):
                 e.add(shorts)
                 card.pack_start(e, False, False, 0)
             if d["type"] != "none":
-                b = self.button(t("取り出す"), lambda d=d: self.eject(d["drive"]))
+                b = self.button(t("取り出す"), lambda d=d: self.eject(d))
                 b.set_halign(Gtk.Align.START)
                 card.pack_start(b, False, False, 0)
             self.disc_box.pack_start(card, False, False, 0)
@@ -560,12 +499,12 @@ class App(Gtk.Window):
         if first:
             first.grab_focus()
 
-    def eject(self, drive):
+    def eject(self, disc):
         self.message.set_text(t("取り出しています…"))
 
         def work():
             try:
-                self.api.call("/api/eject", {"drive": drive})
+                pcs.call(disc, "/api/eject", {"drive": disc["drive"]})
                 GLib.idle_add(self.load_discs)
             except ServerError as e:
                 GLib.idle_add(self.message.set_text, str(e))
@@ -616,9 +555,9 @@ class App(Gtk.Window):
             if mine != self.serial:
                 return  # 連続操作では最後の 1 回だけ実行する
             try:
-                r = self.api.call("/api/play", q)
+                r = pcs.call(c.disc, "/api/play", q)
                 while mine == self.serial:
-                    s = self.api.call("/api/status")
+                    s = pcs.call(c.disc, "/api/status")
                     if s.get("id") != r["id"]:
                         raise ServerError("別の再生が始まったため停止しました。")
                     if s.get("error"):
@@ -639,7 +578,7 @@ class App(Gtk.Window):
                 c.info = s
                 c.title_count = s.get("titles", 0)
             self.mpv.command("set_property", "pause", False)
-            self.mpv.command("loadfile", f"{self.api.base}/ts/{r['id']}", "replace")
+            self.mpv.command("loadfile", f"{c.disc['base']}/ts/{r['id']}", "replace")
         self.control.submit(work)
 
     def fail(self, text, at):
@@ -759,16 +698,16 @@ class App(Gtk.Window):
         except OSError as e:
             print("state:", e, file=sys.stderr)
 
-    def stop_server(self):
+    def stop_server(self, disc):
         try:
-            self.api.call("/api/stop", {})
+            pcs.call(disc, "/api/stop", {})
         except ServerError:
             pass
 
     def leave(self):
         self.save()
         self.serial += 1
-        self.cur = None
+        disc, self.cur = self.cur and self.cur.disc, None
         if self.mpv:
             self.mpv.command("stop")
         self.hud.panel, self.hud.visible = None, False
@@ -776,7 +715,8 @@ class App(Gtk.Window):
         self.pages.set_visible_child_name("home")
 
         def work():
-            self.stop_server()
+            if disc:
+                self.stop_server(disc)
             GLib.idle_add(self.load_discs)
         self.control.submit(work)
 
@@ -922,12 +862,12 @@ class App(Gtk.Window):
             if t - c.offset > 60:
                 self.retries = 0
         if self.ticks % 120 == 0 and not c.loading:  # 一時停止中も PC 側を待機させておく
-            self.io.submit(lambda: self._keepalive())
+            self.io.submit(self._keepalive, c.disc)
         return True
 
-    def _keepalive(self):
+    def _keepalive(self, disc):
         try:
-            self.api.call("/api/status")
+            pcs.call(disc, "/api/status")
         except ServerError:
             pass
 
@@ -940,7 +880,7 @@ class App(Gtk.Window):
         if self.mpv:
             self.mpv.quit()
         if playing:
-            self.control.submit(self.stop_server)
+            self.control.submit(self.stop_server, playing.disc)
         self.control.shutdown()
         self.io.shutdown(cancel_futures=True)
         Gtk.main_quit()

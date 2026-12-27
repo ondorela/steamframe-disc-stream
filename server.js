@@ -66,7 +66,8 @@ function eject(drive) {
   return new Promise((res, rej) => execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', cmd], { windowsHide: true },
     e => (e ? rej(new UserError('取り出せませんでした。')) : res({}))));
 }
-const publicDisc = d => ({ ...d, titles: d.titles.map(({ cells, tmap, blocks, ...t }) => t) });
+const SERVER = crypto.randomBytes(6).toString('hex'); // アプリが同じ PC かどうかを見分ける印
+const publicDisc = d => ({ ...d, pc: os.hostname(), server: SERVER, titles: d.titles.map(({ cells, tmap, blocks, ...t }) => t) });
 
 // ---- 再生セッション ---------------------------------------------------------
 let session = null;

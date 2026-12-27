@@ -101,6 +101,9 @@ Switch the Frame to desktop mode and run these in a terminal (Konsole). SSH work
    echo 192.168.1.10 > servers.txt
    ```
 
+   If you have several PCs, write one per line and all their discs appear in a single list. You can add a name after the address (for example `192.168.1.11 Study`).
+   Do Setup 1 on every PC that holds a disc. PCs that are off are skipped.
+
 3. Get mpv, the video player. This only unpacks official SteamOS packages into `vendor/`; nothing is installed on the system.
 
    ```
