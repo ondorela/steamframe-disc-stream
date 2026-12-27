@@ -1,5 +1,7 @@
 # ディスクシアター (steamframe-disc-stream)
 
+**日本語** | [English](README.en.md)
+
 ![PC に入れた DVD や Blu-ray の映像を、家の LAN で Steam Frame に送り、大画面で見るイメージ図](docs/overview.svg)
 
 Windows PC の光学ドライブに入れた **DVD / Blu-ray を、Steam Frame の中で見る**ためのアプリです。
