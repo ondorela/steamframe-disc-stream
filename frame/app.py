@@ -6,6 +6,7 @@ import signal
 import socket
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.error
@@ -23,6 +24,8 @@ from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402,F401
 
 from controller import Controllers  # noqa: E402
 from hud import Hud  # noqa: E402
+import i18n  # noqa: E402
+from i18n import t  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -68,11 +71,12 @@ def clock(sec):
 
 def lang(track):
     code = track.get("lang") or ""
-    return LANG.get(code, code or "言語不明")
+    return t(LANG.get(code, code or "言語不明"))
 
 
 class ServerError(Exception):
-    pass
+    def __str__(self):
+        return t(super().__str__())
 
 
 class Api:
@@ -244,7 +248,7 @@ class Session:
         self.info = next((t for t in disc["titles"] if t["n"] == title), {})
         self.duration = self.info.get("duration", 0)
         audio = self.info.get("audio") or []
-        self.audio = next((a["index"] for a in audio if a["lang"] == "ja"), 0 if audio else None)
+        self.audio = next((a["index"] for a in audio if a["lang"] == i18n.code), 0 if audio else None)
         self.sub = None
         self.key = f"{disc['label']}:{disc['type']}:{title}"
         # 前に選んだ音声・字幕を使う。同じタイトルなら同じ番号、別のディスクなら同じ言語の同じ順番のもの
@@ -277,7 +281,13 @@ class Session:
 
 class App(Gtk.Window):
     def __init__(self, fullscreen):
-        super().__init__(title="ディスクシアター")
+        try:
+            self.state = json.loads(STATE.read_text())
+            i18n.use(self.state.get("language", "ja"))  # 切り替え機能より前から使っている人は日本語のまま
+        except (OSError, ValueError):
+            self.state = {}
+            i18n.use(i18n.guess())
+        super().__init__(title=t("ディスクシアター"))
         self.set_default_size(1280, 720)
         self.set_wmclass("DiscTheater", "DiscTheater")
         icon = HERE / "icon.png"
@@ -286,10 +296,6 @@ class App(Gtk.Window):
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        try:
-            self.state = json.loads(STATE.read_text())
-        except (OSError, ValueError):
-            self.state = {}
         self.api = Api()
         self.io = ThreadPoolExecutor(1)       # 一覧・取り出し
         self.control = ThreadPoolExecutor(1)  # 再生の開始・停止 (順番を守る)
@@ -298,7 +304,7 @@ class App(Gtk.Window):
         self.shown = None
         self.loading_discs = False
         self.hud = Hud()
-        self.room = RoomProcess(lambda e: self.flash("集中モードを使えません\n" + e))
+        self.room = RoomProcess(lambda e: self.flash(t("集中モードを使えません") + "\n" + e))
         self.jump = None           # スティックで選んでいる移動先 (秒)
         self.jump_id = self.jump_from = 0
         self.controllers = Controllers(lambda s: GLib.idle_add(self.nudge, s * 10), self.watching)
@@ -339,9 +345,11 @@ class App(Gtk.Window):
     def build_home(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20, margin=40)
         head = Gtk.Box(spacing=12)
-        head.pack_start(self.label("ディスクシアター", "title"), True, True, 0)
-        head.pack_start(self.button("再読込", self.load_discs), False, False, 0)
-        head.pack_start(self.button("終了", self.destroy), False, False, 0)
+        head.pack_start(self.label(t("ディスクシアター"), "title"), True, True, 0)
+        other, name = ("ja", "日本語") if i18n.code == "en" else ("en", "English")
+        head.pack_start(self.button(name, lambda: self.set_language(other)), False, False, 0)
+        head.pack_start(self.button(t("再読込"), self.load_discs), False, False, 0)
+        head.pack_start(self.button(t("終了"), self.destroy), False, False, 0)
         self.message = self.label("", "warn")
         self.disc_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
         for w in (head, self.message, self.disc_box):
@@ -350,6 +358,20 @@ class App(Gtk.Window):
         scroll.get_style_context().add_class("page")
         scroll.add(page)
         return scroll
+
+    def set_language(self, code):
+        i18n.use(code)
+        self.state["language"] = i18n.code
+        self.write_state()
+        self.set_title(t("ディスクシアター"))
+        self.pages.remove(self.pages.get_child_by_name("home"))
+        home = self.build_home()
+        home.show_all()
+        self.pages.add_named(home, "home")
+        self.shown = None
+        if not self.cur:
+            self.pages.set_visible_child_name("home")
+            self.load_discs(quiet=True)
 
     def build_player(self):
         self.area = Gtk.DrawingArea()
@@ -362,7 +384,11 @@ class App(Gtk.Window):
 
     # ---- 操作パネル ----
     def say(self, text):
-        self.hud.notice = "\n".join(line[i:i + 36] for line in text.split("\n") for i in range(0, len(line), 36))
+        if i18n.code == "en":
+            lines = [part for line in text.split("\n") for part in textwrap.wrap(line, 60)]
+        else:
+            lines = [line[i:i + 36] for line in text.split("\n") for i in range(0, len(line), 36)]
+        self.hud.notice = "\n".join(lines)
         self.flash_until = 0
         self.draw()
 
@@ -383,12 +409,14 @@ class App(Gtk.Window):
         i = self.chapter_at(h.now)
         stopped = c.failed or c.ended or (self.mpv.props.get("pause") and not c.loading)
         room = self.state.get("room", "off")
+        wide = 40 if i18n.code == "en" else 0
         h.buttons = [
             ("<back", 60, "back", False), ("<prev", 60, "prev", False), ("<m10", 84, "−10", False), ("<play", 72, "play" if stopped else "pause", False),
             ("<p30", 84, "＋30", False), ("<next", 60, "next", False),
-            *([("chapter", 180, f"チャプター {i + 1}", False)] if c.info.get("chapters") else []),
-            ("audio", 180, "音声 " + find("audio", c.audio, "自動"), False), ("sub", 180, "字幕 " + find("subs", c.sub, "なし"), c.sub is not None),
-            ("room", 100, "集中", room != "off"), ("more", 100, "設定", False)]
+            *([("chapter", 180, f"{t('チャプター')} {i + 1}", False)] if c.info.get("chapters") else []),
+            ("audio", 180 + wide, t("音声") + " " + find("audio", c.audio, t("自動")), False),
+            ("sub", 180 + wide * 2, t("字幕") + " " + find("subs", c.sub, t("なし")), c.sub is not None),
+            ("room", 100, t("集中"), room != "off"), ("more", 100 + wide // 2, t("設定"), False)]
         data = h.render(clock)
         if data != self.sent:
             self.sent = data
@@ -474,7 +502,7 @@ class App(Gtk.Window):
         self.loading_discs = True
         if not quiet:
             self.shown = None
-            self.message.set_text("ディスクを読み込んでいます…")
+            self.message.set_text(t("ディスクを読み込んでいます…"))
 
         def work():
             try:
@@ -487,7 +515,7 @@ class App(Gtk.Window):
             self.loading_discs = False
             if self.cur:
                 return
-            self.message.set_text(error or ("" if discs else "光学ドライブが見つかりません。"))
+            self.message.set_text(error or ("" if discs else t("光学ドライブが見つかりません。")))
             if discs != self.shown:
                 self.shown = discs
                 self.show_discs(discs)
@@ -500,31 +528,31 @@ class App(Gtk.Window):
         for d in discs:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             card.get_style_context().add_class("card")
-            kind = {"dvd": "DVD", "bluray": "Blu-ray", "none": "ディスクなし", "other": "動画ディスクではありません"}.get(
-                d["type"], "読み取りエラー: " + d.get("error", ""))
-            card.pack_start(self.label(d["label"] or f"{d['drive']}: ドライブ", "name"), False, False, 0)
+            kind = {"dvd": "DVD", "bluray": "Blu-ray", "none": t("ディスクなし"), "other": t("動画ディスクではありません")}.get(
+                d["type"], t("読み取りエラー: ") + d.get("error", ""))
+            card.pack_start(self.label(d["label"] or t("{0}: ドライブ", d["drive"]), "name"), False, False, 0)
             card.pack_start(self.label(f"{d['drive']}: ・ {kind}", "dim"), False, False, 0)
             shorts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             if d["type"] == "bluray":
-                b = self.button("本編を再生", lambda d=d: self.open(d, 0), "main")
+                b = self.button(t("本編を再生"), lambda d=d: self.open(d, 0), "main")
                 card.pack_start(b, False, False, 0)
                 first = first or b
             longest = max((t["duration"] for t in d["titles"]), default=0)
-            for t in d["titles"]:
-                main = t["duration"] == longest
-                at = self.state.get("pos", {}).get(f"{d['label']}:dvd:{t['n']}", 0)
-                b = self.button(f"タイトル {t['n']}  ({clock(t['duration'])})" + (f"  — {clock(at)} から続き" if at else ""),
-                                lambda d=d, n=t["n"]: self.open(d, n), *(["main"] if main else []))
+            for x in d["titles"]:
+                main = x["duration"] == longest
+                at = self.state.get("pos", {}).get(f"{d['label']}:dvd:{x['n']}", 0)
+                b = self.button(f"{t('タイトル')} {x['n']}  ({clock(x['duration'])})" + (t("  — {0} から続き", clock(at)) if at else ""),
+                                lambda d=d, n=x["n"]: self.open(d, n), *(["main"] if main else []))
                 # 警告・ロゴ・予告などの短いタイトルは畳んでおく
-                (card if main or t["duration"] >= 120 else shorts).pack_start(b, False, False, 0)
+                (card if main or x["duration"] >= 120 else shorts).pack_start(b, False, False, 0)
                 if main:
                     first = first or b
             if shorts.get_children():
-                e = Gtk.Expander(label="短い映像 (警告・ロゴ・予告など)")
+                e = Gtk.Expander(label=t("短い映像 (警告・ロゴ・予告など)"))
                 e.add(shorts)
                 card.pack_start(e, False, False, 0)
             if d["type"] != "none":
-                b = self.button("取り出す", lambda d=d: self.eject(d["drive"]))
+                b = self.button(t("取り出す"), lambda d=d: self.eject(d["drive"]))
                 b.set_halign(Gtk.Align.START)
                 card.pack_start(b, False, False, 0)
             self.disc_box.pack_start(card, False, False, 0)
@@ -533,7 +561,7 @@ class App(Gtk.Window):
             first.grab_focus()
 
     def eject(self, drive):
-        self.message.set_text("取り出しています…")
+        self.message.set_text(t("取り出しています…"))
 
         def work():
             try:
@@ -564,7 +592,7 @@ class App(Gtk.Window):
         mine = self.serial
         c.offset, c.loading, c.failed, c.ended = max(0, at), True, False, False
         self.last_now = c.offset
-        self.say("ディスクを読み込んでいます…")
+        self.say(t("ディスクを読み込んでいます…"))
         if not self.mpv:
             self.area.get_window().ensure_native()
             self.sent = None
@@ -573,12 +601,12 @@ class App(Gtk.Window):
                 self.mpv = Mpv(self.area.get_window().get_xid(), self.on_mpv)
             except (OSError, RuntimeError) as e:
                 self.mpv = None
-                self.fail(str(e), at)
+                self.fail(t(str(e)), at)
                 return
         self.mpv.command("stop")
         self.mpv.props["time-pos"] = None
         q = {"drive": c.disc["drive"], "title": c.title, "time": c.offset,
-             "quality": self.state.get("quality", "mid"), "deint": self.state.get("deint", "auto")}
+             "quality": self.state.get("quality", "mid"), "deint": self.state.get("deint", "auto"), "lang": i18n.code}
         if c.audio is not None:
             q["audio"] = c.audio
         if c.sub is not None:
@@ -620,7 +648,7 @@ class App(Gtk.Window):
         c.offset, c.loading, c.failed = at, False, True
         if self.mpv:
             self.mpv.command("stop")
-        self.say(text + "\n「再生」でやり直せます。")
+        self.say(text + "\n" + t("「再生」でやり直せます。"))
         self.wake()
 
     def on_mpv(self, m):
@@ -628,7 +656,7 @@ class App(Gtk.Window):
         if ev == "gone":
             self.mpv = None
             if c:
-                self.fail("再生プログラムが終了しました。", c.offset)
+                self.fail(t("再生プログラムが終了しました。"), c.offset)
             return
         if not c:
             return
@@ -639,7 +667,7 @@ class App(Gtk.Window):
                 c.loading = False
                 self.say("")
         elif ev == "property-change" and m["name"] == "paused-for-cache" and not c.loading and not c.failed and not c.ended:
-            self.say("読み込み中…" if m.get("data") else "")
+            self.say(t("読み込み中…") if m.get("data") else "")
         elif ev == "property-change" and m["name"] == "pause":
             self.save()
             self.wake()
@@ -649,7 +677,7 @@ class App(Gtk.Window):
                 c.ended, c.offset, c.loading = True, c.duration, True
                 self.state.get("pos", {}).pop(c.key, None)
                 self.write_state()
-                self.say("再生が終わりました")
+                self.say(t("再生が終わりました"))
                 self.wake()
             elif (edge := next((x for x in c.info.get("starts") or [] if x > c.offset + 5 and abs(x - at) < 10), None)) is not None:
                 self.play(edge)  # 話の境目など、ディスクの区切り。次の区切りから続ける
@@ -657,7 +685,7 @@ class App(Gtk.Window):
                 self.retries += 1
                 self.play(at)
             else:
-                self.fail("再生が止まりました。", at)
+                self.fail(t("再生が止まりました。"), at)
 
     last_now = 0
 
@@ -688,7 +716,7 @@ class App(Gtk.Window):
             self.jump_from = self.jump = self.now()
         self.jump = min(max(0, self.jump + sec), max(0, c.duration - 3))
         moved = round(self.jump - self.jump_from)
-        self.say(f"{'▶▶ ＋' if moved >= 0 else '◀◀ −'}{abs(moved)}秒\n{clock(self.jump)}")
+        self.say(f"{'▶▶ ＋' if moved >= 0 else '◀◀ −'}{abs(moved)}{t('秒')}\n{clock(self.jump)}")
         if self.jump_id:
             GLib.source_remove(self.jump_id)
 
@@ -769,12 +797,12 @@ class App(Gtk.Window):
         if c.dvd:
             items = [(t["n"], f"{t['n']}  ({clock(t['duration'])})") for t in c.disc["titles"]]
         else:
-            items = [(n, str(n) if n else "本編 (自動)") for n in range(c.title_count + 1)]
-        self.choose("タイトル", [(n, s, lambda n=n: (self.save(), self.open(c.disc, n))) for n, s in items], c.title)
+            items = [(n, str(n) if n else t("本編 (自動)")) for n in range(c.title_count + 1)]
+        self.choose(t("タイトル"), [(n, s, lambda n=n: (self.save(), self.open(c.disc, n))) for n, s in items], c.title)
 
     def pick_chapter(self):
         ch = self.cur.info.get("chapters") or []
-        self.choose("チャプター", [(i, f"{i + 1}  ({clock(t)})", lambda t=t: self.seek_to(t)) for i, t in enumerate(ch)], self.chapter_at(self.now()))
+        self.choose(t("チャプター"), [(i, f"{i + 1}  ({clock(t)})", lambda t=t: self.seek_to(t)) for i, t in enumerate(ch)], self.chapter_at(self.now()))
 
     def pick_audio(self):
         c = self.cur
@@ -782,15 +810,15 @@ class App(Gtk.Window):
         def text(a):
             n = a.get("channels") or 0
             return f"{a['index'] + 1}: {lang(a)}  {a.get('codec', '')}" + (f"  {n - 1}.1ch" if n > 2 else f"  {n}ch" if n else "")
-        self.choose("音声", [(a["index"], text(a), lambda i=a["index"]: self.set_track("audio", "audio", i)) for a in c.info.get("audio") or []], c.audio)
+        self.choose(t("音声"), [(a["index"], text(a), lambda i=a["index"]: self.set_track("audio", "audio", i)) for a in c.info.get("audio") or []], c.audio)
 
     def pick_sub(self):
-        c, items, seen = self.cur, [(None, "なし")], {}
+        c, items, seen = self.cur, [(None, t("なし"))], {}
         for s in c.info.get("subs") or []:
             n = seen[lang(s)] = seen.get(lang(s), 0) + 1
-            items.append((s["index"], lang(s) + ("" if n == 1 else f" {n}（看板などの文字だけかも）")))
+            items.append((s["index"], lang(s) + ("" if n == 1 else f" {n}" + t("（看板などの文字だけかも）"))))
 
-        self.choose("字幕", [(i, s, lambda i=i: self.set_track("sub", "subs", i)) for i, s in items], c.sub)
+        self.choose(t("字幕"), [(i, s, lambda i=i: self.set_track("sub", "subs", i)) for i, s in items], c.sub)
 
     def set_track(self, kind, key, i):
         """音声・字幕を選んで、次回のために覚える"""
@@ -807,20 +835,24 @@ class App(Gtk.Window):
             self.state["room"] = v
             self.write_state()
             self.room.set(v)
-        self.choose("集中モード", [(v, s, lambda v=v: set_(v)) for v, s in ROOMS], self.state.get("room", "off"))
+        self.choose(t("集中モード"), [(v, t(s), lambda v=v: set_(v)) for v, s in ROOMS], self.state.get("room", "off"))
 
     def pick_more(self):
-        name = lambda key, values, default: dict(values)[self.state.get(key, default)]
-        self.choose("設定", [
-            (0, "画質: " + name("quality", QUALITY, "mid"), lambda: self.pick_pref("quality", "画質", QUALITY)),
-            (1, "横縞除去: " + name("deint", DEINT, "auto"), lambda: self.pick_pref("deint", "横縞除去", DEINT)),
-            (2, f"タイトル: {self.cur.title or '本編'}", self.pick_title)], None)
+        name = lambda key, values, default: t(dict(values)[self.state.get(key, default)])
+        self.choose(t("設定"), [
+            (0, f"{t('画質')}: " + name("quality", QUALITY, "mid"), lambda: self.pick_pref("quality", t("画質"), QUALITY)),
+            (1, f"{t('横縞除去')}: " + name("deint", DEINT, "auto"), lambda: self.pick_pref("deint", t("横縞除去"), DEINT)),
+            (2, f"{t('タイトル')}: {self.cur.title or t('本編')}", self.pick_title),
+            (3, "Language / 言語: " + ("English" if i18n.code == "en" else "日本語"), self.pick_language)], None)
+
+    def pick_language(self):
+        self.choose("Language / 言語", [(v, s, lambda v=v: self.set_language(v)) for v, s in (("ja", "日本語"), ("en", "English"))], i18n.code)
 
     def pick_pref(self, key, title, values):
         def set_(v):
             self.state[key] = v
             self.write_state()
-        self.choose(title, [(v, s, lambda v=v: self.change(lambda: set_(v))) for v, s in values], self.state.get(key, values[1 if key == "quality" else 0][0]))
+        self.choose(title, [(v, t(s), lambda v=v: self.change(lambda: set_(v))) for v, s in values], self.state.get(key, values[1 if key == "quality" else 0][0]))
 
     def chapter_at(self, t):
         return max((i for i, c in enumerate(self.cur.info.get("chapters") or []) if c <= t + 0.5), default=-1)

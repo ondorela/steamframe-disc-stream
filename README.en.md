@@ -13,7 +13,8 @@ Once it is set up, you control everything from the Frame and never have to touch
 - Skip 10 seconds back or forward with the controller stick. Put the controller down, and it and its laser beam disappear.
 - Remembers where you stopped, and your audio, subtitle and quality choices.
 
-> **The app's screens and messages are in Japanese only.** See [Button translations](#button-translations) below.
+> **The app is available in English and Japanese.** Switch with the button at the top right of the first screen, or in Settings during playback.
+> The server's console messages on Windows, the setup scripts and the browser fallback are still in Japanese.
 
 ## How it works
 
@@ -144,9 +145,9 @@ To undo it, run the `DebuggerEnabled` line with `0` instead of `1` (`true` and `
 
 1. Insert a disc in the PC.
 2. Launch "ディスクシアター" from the Steam library on the Frame.
-3. Pick a title. The longest one is the main feature. Clips under 2 minutes are grouped under 「短い映像」.
+3. Pick a title. The longest one is the main feature. Clips under 2 minutes are grouped under "Short clips".
 
-A new disc shows up in the list within 15 seconds. You can also eject the disc with 「取り出す」.
+A new disc shows up in the list within 15 seconds. You can also eject the disc with "Eject".
 
 ### During playback
 
@@ -157,35 +158,22 @@ A new disc shows up in the list within 15 seconds. You can also eject the disc w
 | Jump to a point | Click or drag the bar in the panel |
 | Skip 10 seconds forward / back | Push the stick right / left. Hold it to add up to 20, 30 seconds and so on |
 | Choose audio, subtitles or a chapter | Use the buttons on the right of the panel |
-| Focus mode | 「集中」 |
-| Quality, deinterlacing, title | 「設定」 |
+| Focus mode | "Focus": dim, pitch black, aurora sky, or mountains at night |
+| Quality, deinterlacing, title, language | "Settings" |
 | Return to the list | The arrow at the left end of the panel. Your position is saved |
 
 Keyboard: `Space` play / pause, `←` `→` skip 10 seconds, `S` subtitles, `A` audio, `C` chapters, `F` focus mode, `Esc` back
 
-The first time, Japanese audio is chosen if the disc has it, and subtitles are off. After that, your own choice is used.
+The first time, audio in the app's language is chosen if the disc has it, and subtitles are off. After that, your own choice is used.
 
 ### When you put the controller down
 
 If you don't touch the controller for 15 seconds during playback, it is turned off. Turn it back on when you want to use it again.
 
-### Button translations
+### Language
 
-| On screen | English |
-|---|---|
-| 再読込 / 終了 | Reload / Quit |
-| タイトル | Title |
-| 短い映像 (警告・ロゴ・予告など) | Short clips (warnings, logos, trailers) |
-| 取り出す | Eject |
-| チャプター / 音声 / 字幕 | Chapter / Audio / Subtitles |
-| なし / 自動 | None / Automatic |
-| 集中 | Focus mode |
-| 切 / まわりを暗く / 真っ暗 / オーロラの空 / 夜の山 | Off / Dim / Pitch black / Aurora sky / Mountains at night |
-| 設定 | Settings |
-| 画質: 低 / 標準 / 高 / 最高 | Quality: low / standard / high / highest |
-| 横縞除去: 自動 / 入 / 切 | Deinterlacing: automatic / on / off |
-| 閉じる | Close |
-| ディスクを読み込んでいます… | Reading the disc… |
+On first launch the app follows the language of Steam, or of the system if that can't be read: Japanese if it is set to Japanese, English otherwise.
+To change it, use the 「日本語」 / "English" button at the top right of the first screen, or "Settings" → "Language / 言語" during playback. Your choice is remembered.
 
 ---
 
@@ -193,10 +181,10 @@ If you don't touch the controller for 15 seconds during playback, it is turned o
 
 | Problem | What to check |
 |---|---|
-| 「PC に接続できません」 (can't connect to the PC) | Is the PC on and logged in? Is the address in `servers.txt` right? If so, try `allow-firewall.bat` |
-| 「この端末 (…) は許可されていません」 (this device is not allowed) | Add the IP address shown to `allow` in `config.json`, then restart the server |
-| Playback stutters | Lower 「設定」 → 「画質」 |
-| Horizontal lines on moving objects | Set 「設定」 → 「横縞除去」 to 「入」 |
+| "Can't connect to the PC" | Is the PC on and logged in? Is the address in `servers.txt` right? If so, try `allow-firewall.bat` |
+| "This device (…) is not allowed" | Add the IP address shown to `allow` in `config.json`, then restart the server |
+| Playback stutters | Lower "Settings" → "Quality" |
+| Horizontal lines on moving objects | Set "Settings" → "Deinterlacing" to "On" |
 | Subtitles don't appear | If a language is listed twice, the second one may only cover signs and on-screen text. Choose the first |
 | A Blu-ray won't open | Copy-protected discs can't be played (see Limitations) |
 | Playback fails after a SteamOS update | Run `fetch-mpv.sh` again |

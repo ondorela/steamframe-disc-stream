@@ -2,6 +2,8 @@
 
 座標は高さ 1080 を基準にした仮想画面で扱う。
 """
+from i18n import t
+
 BAR_H = 108
 ROW_H = 60
 FONT = "Noto Sans CJK JP"
@@ -127,10 +129,10 @@ class Hud:
             f = self.drag if self.drag is not None else (self.now / self.total if self.total else 0)
             f, y = max(0.0, min(1.0, f)), self.top + 20
             big = self.drag is not None or (over and over[0] == "seek")
-            t = 10 if big else 6
-            out.append(box(a, y - t / 2, b - a, t, WHITE, 0xB0, t / 2))
+            thick = 10 if big else 6
+            out.append(box(a, y - thick / 2, b - a, thick, WHITE, 0xB0, thick / 2))
             if f > 0:
-                out.append(box(a, y - t / 2, max(t, (b - a) * f), t, BLUE, 0, t / 2))
+                out.append(box(a, y - thick / 2, max(thick, (b - a) * f), thick, BLUE, 0, thick / 2))
             r = 13 if big else 9
             out.append(box(a + (b - a) * f - r, y - r, r * 2, r * 2, WHITE, 0, r))
             for key, x, by, w, h, label, on in self.places():
@@ -158,7 +160,7 @@ class Hud:
                 if isinstance(k, int):
                     out.append(text(rx + 20, ry + rh / 2, ("● " if chosen else "　 ") + p["items"][k][0], 27, WHITE, 4))
                 else:
-                    out.append(text(rx + rw / 2, ry + rh / 2, {"up": "▲", "down": "▼", "close": "閉じる"}[k], 25, WHITE if k == "close" else DIM))
+                    out.append(text(rx + rw / 2, ry + rh / 2, {"up": "▲", "down": "▼", "close": t("閉じる")}[k], 25, WHITE if k == "close" else DIM))
         if self.notice:
             lines = self.notice.split("\n")
             w = max(sum(1 if ord(c) > 255 else 0.56 for c in s) for s in lines) * 32 + 80

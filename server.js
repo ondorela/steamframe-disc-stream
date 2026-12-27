@@ -156,7 +156,7 @@ async function start(q) {
     '--ignore-config', '--no-one-instance', '--no-sout-all', // 選んだ音声・字幕だけを出力する
     '--no-media-library', '--no-bluray-menu',
     ...(startAt > 0 ? ['--start-time', startAt.toFixed(2)] : []),
-    ...(audio !== null ? ['--audio-track', String(audio)] : ['--audio-language', 'ja,jpn']),
+    ...(audio !== null ? ['--audio-track', String(audio)] : ['--audio-language', q.lang === 'en' ? 'en,eng' : 'ja,jpn']),
     ...(sub !== null ? ['--sub-track', String(sub)] : ['--no-spu']),
     '--sout', sout, mrl, 'vlc://quit'];
   const child = spawn(config.vlc, args, { stdio: 'ignore', windowsHide: true });
