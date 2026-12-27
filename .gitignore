@@ -1,0 +1,9 @@
+# この環境だけの設定 (IP アドレスなど)
+/config.json
+/frame/servers.txt
+# スクリプトで作るもの
+/frame/vendor/
+/frame/pkg/
+/frame/rooms/
+__pycache__/
+*.log

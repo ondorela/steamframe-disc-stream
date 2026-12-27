@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ディスクシアター
+Comment=Watch DVD and Blu-ray from the Windows PC
+Exec=@DIR@/launch.sh --fullscreen
+Path=@DIR@
+Icon=@DIR@/icon.png
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupWMClass=DiscTheater
