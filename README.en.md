@@ -93,7 +93,7 @@ Switch the Frame to desktop mode and run these in a terminal (Konsole). SSH work
    cd steamframe-disc-stream/frame
    ```
 
-   While the repository is private, this needs a GitHub login. You can also copy the `frame` folder from the PC, for example with `scp -r`.
+   You can also copy the `frame` folder from the PC, for example with `scp -r`.
 
 2. Write the PC's IP address to `servers.txt` (use your own PC's address).
 
@@ -217,6 +217,7 @@ To change it, use the 「日本語」 / "English" button at the top right of the
 
 ## Disclaimer
 
+- **Tested only on the author's own PC and Steam Frame.** Other setups may need some adjustments.
 - This is an unofficial personal project. It is not affiliated with Valve, VideoLAN or the mpv project.
 - It contains no function to remove copy protection. Reading the disc is left to the copy of VLC you installed.
 - The rules on playing and copying protected discs differ by country. Follow the laws where you live.
